@@ -1,0 +1,31 @@
+[package]
+name = "flowctl"
+version = "0.1.0"
+edition = "2021"
+description = "Command-line interface for the FlowSorcery platform"
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "flowctl"
+path = "src/main.rs"
+
+[lib]
+name = "flowctl"
+path = "src/lib.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive", "env"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rumqttc = "0.24"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+base64 = "0.22"
+sha2 = "0.10"
+hex = "0.4"
+dirs = "5"
+anyhow = "1"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,85 @@
+.TH FLOWCTL 1 "November 2026" "flowctl 0.1.0" "User Commands"
+.SH NAME
+flowctl \- FlowSorcery platform command-line interface for statecharts, silicon-UID fleets, and OTA deployment
+.SH SYNOPSIS
+.B flowctl
+[\fIGLOBAL OPTIONS\fR]
+\fICOMMAND\fR
+[\fIARGS\fR]
+.SH DESCRIPTION
+.B flowctl
+is the command-line interface for the FlowSorcery embedded Rust platform.
+It authenticates with the FlowSorcery API, compiles \fB.smc\fR hierarchical statechart files into Rust modules and SVG diagrams, manages silicon-UID-registered fleet devices, and packages or publishes Ed25519-signed ELPK over-the-air (OTA) policy updates over MQTT.
+.SH GLOBAL OPTIONS
+.TP
+.BI \-\-server " URL"
+Server API URL (overrides \fBFLS_SERVER_URL\fR and the credentials file).
+.TP
+.BI \-\-key " API_KEY"
+API key (overrides \fBFLS_API_KEY\fR and the credentials file).
+.TP
+.BI \-\-config " PATH"
+Path to the credentials JSON file.
+.TP
+.BR \-h ", " \-\-help
+Print help information.
+.TP
+.BR \-V ", " \-\-version
+Print version information.
+.SH COMMANDS
+.SS "auth"
+Manage API authentication credentials.
+.TP
+.BI "flowctl auth login \-\-key " KEY " [\-\-server " URL "]"
+Save the server URL and API key to the local credentials file (mode \fB0600\fR on Unix).
+.TP
+.B flowctl auth status
+Verify stored credentials against the configured server.
+.SS "compile"
+Compile a \fB.smc\fR statechart via the hosted compiler.
+.TP
+.BI "flowctl compile " FILE " [\-\-board " SLUG "] [\-\-name " NAME "] [\-\-out " PATH "] [\-\-svg " PATH "] [\-\-json]"
+Compiles \fIFILE\fR for an optional target board (\fBpico2w\fR, \fBesp32s3\fR, \fBnucleo_u545\fR) and writes generated Rust code (\fB\-\-out\fR), an SVG diagram (\fB\-\-svg\fR), or raw JSON (\fB\-\-json\fR).
+.SS "device"
+Manage fleet devices and tenant signing keys.
+.TP
+.B flowctl device pubkey
+Display the tenant Ed25519 signing public key.
+.TP
+.BI "flowctl device register \-\-id " ID " \-\-uid " HEX " [\-\-board " SLUG "] [\-\-label " TEXT "] [\-\-site " TAG "]"
+Register a device bound to its hardware silicon chip UID. Default board is \fBpico2w\fR; default site is \fBdefault\fR.
+.TP
+.BI "flowctl device list [\-\-all]"
+List active registered devices, or all devices including deactivated ones (\fB\-\-all\fR).
+.TP
+.BI "flowctl device remove " ID
+Soft-deactivate a device by ID or UUID.
+.SS "deploy"
+Package and deploy signed ELPK OTA updates.
+.TP
+.BI "flowctl deploy \-\-device " ID " \-\-chart " SPEC " [\-\-chart " SPEC "...] [\-\-board " SLUG "] [\-\-chunk\-size " BYTES "] [\-\-broker " URL "] [\-\-out " DIR "]"
+Compiles 1 to 8 charts (each specified as \fIname=path.smc\fR) into a silicon-UID-locked, Ed25519-signed ELPK package. Exports artifacts to \fIDIR\fR (\fB\-\-out\fR) and/or publishes chunked retained messages to an MQTT broker (\fB\-\-broker\fR).
+Valid \fB\-\-chunk\-size\fR values range from \fB256\fR to \fB16384\fR bytes (default \fB1024\fR).
+.SH ENVIRONMENT
+.TP
+.B FLS_SERVER_URL
+Overrides the server URL stored in the credentials file.
+.TP
+.B FLS_API_KEY
+Overrides the API key stored in the credentials file.
+.TP
+.B XDG_CONFIG_HOME
+Base directory for \fIfls/credentials.json\fR on Unix systems.
+.SH FILES
+.TP
+.I $XDG_CONFIG_HOME/fls/credentials.json
+Stored server URL and API key (created with \fB0600\fR permissions on Unix).
+.SH EXAMPLES
+.nf
+flowctl auth login --server https://flowsorcery.com --key fs_live_...
+flowctl compile machine.smc --board pico2w --out machine.rs --svg machine.svg
+flowctl device register --id pico-01 --board pico2w --uid 0123456789abcdef
+flowctl deploy --device pico-01 --chart pump=pump.smc --broker mqtt://localhost:1883
+.fi
+.SH AUTHOR
+Paul Butler / FlowSorcery (https://flowsorcery.com)

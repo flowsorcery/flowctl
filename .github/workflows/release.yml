@@ -1,0 +1,142 @@
+name: Release flowctl
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v0.1.0); defaults to Cargo.toml version"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            ext: tar.gz
+            bin: flowctl
+          - platform: linux-aarch64
+            target: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
+            ext: tar.gz
+            bin: flowctl
+          - platform: macos-aarch64
+            target: aarch64-apple-darwin
+            os: macos-15
+            ext: tar.gz
+            bin: flowctl
+          - platform: macos-x86_64
+            target: x86_64-apple-darwin
+            os: macos-15
+            ext: tar.gz
+            bin: flowctl
+          - platform: windows-x86_64
+            target: x86_64-pc-windows-msvc
+            os: windows-latest
+            ext: zip
+            bin: flowctl.exe
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install musl-tools on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+
+      - name: Install Rust toolchain & target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Run unit tests (host target)
+        if: matrix.platform == 'linux-x86_64' || matrix.platform == 'macos-aarch64' || matrix.platform == 'windows-x86_64'
+        run: cargo test --locked
+
+      - name: Build release binary
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Package Unix archive (.tar.gz)
+        if: matrix.ext == 'tar.gz'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/${{ matrix.bin }}"
+          chmod +x "dist/${{ matrix.bin }}"
+          cp README.md LICENSE-MIT LICENSE-APACHE dist/
+          tar -C dist -czf "flowctl-${{ matrix.platform }}.tar.gz" "${{ matrix.bin }}" README.md LICENSE-MIT LICENSE-APACHE
+
+      - name: Package Windows archive (.zip)
+        if: matrix.ext == 'zip'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\${{ matrix.bin }}" "dist\${{ matrix.bin }}"
+          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE dist\
+          Compress-Archive -Path dist\* -DestinationPath "flowctl-${{ matrix.platform }}.zip" -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flowctl-${{ matrix.platform }}
+          path: flowctl-${{ matrix.platform }}.${{ matrix.ext }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            VER="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+            TAG="v${VER}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate VERSION and SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          printf '%s\n' "${{ steps.meta.outputs.tag }}" > VERSION
+          sha256sum flowctl-*.tar.gz flowctl-*.zip | LC_ALL=C sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create / update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: flowctl ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            release-assets/flowctl-*.tar.gz
+            release-assets/flowctl-*.zip
+            release-assets/SHA256SUMS.txt
+            release-assets/VERSION
