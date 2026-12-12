@@ -12,7 +12,7 @@ The official command-line interface for the [FlowSorcery](https://flowsorcery.co
 ## Features
 
 - **Authentication (`auth`)**: Manage server endpoints and API key credentials (`~/.config/fls/credentials.json` with strict 0600 permissions).
-- **Compile (`compile`)**: Send SMC state machine charts to the hosted compiler to generate Rust modules (`.rs` / `.smct`) and SVG diagrams.
+- **Compile (`compile`)**: Send SMC state machine charts to the hosted compiler to generate Rust modules (`.rs` / `.smct`), binary statechart tables (`.smcb` via `--format smcb`), and SVG diagrams.
 - **Device Management (`device`)**: Query signing public keys, register new silicon UIDs, list registered devices, and soft-remove devices to manage seat limits.
 - **OTA Deploy (`deploy`)**: Compile 1–8 SMC charts into signed ELPK packages, export to local disk (`--out`), or publish chunked firmware directly to MQTT brokers (`--broker`) with retained chunk delivery preceding the manifest.
 
@@ -40,8 +40,9 @@ cargo install --path .
 flowctl auth login --server https://flowsorcery.com --key <API_KEY>
 flowctl auth status
 
-# Compile state machine
+# Compile state machine (Rust .smct default, or binary .smcb table)
 flowctl compile machine.smc --out machine.rs --svg machine.svg
+flowctl compile sensor.smc --format smcb -o smc/sensor.smcb
 
 # Device Fleet Management
 flowctl device pubkey

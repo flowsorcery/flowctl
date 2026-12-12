@@ -9,7 +9,7 @@ flowctl \- FlowSorcery platform command-line interface for statecharts, silicon-
 .SH DESCRIPTION
 .B flowctl
 is the command-line interface for the FlowSorcery embedded Rust platform.
-It authenticates with the FlowSorcery API, compiles \fB.smc\fR hierarchical statechart files into Rust modules and SVG diagrams, manages silicon-UID-registered fleet devices, and packages or publishes Ed25519-signed ELPK over-the-air (OTA) policy updates over MQTT.
+It authenticates with the FlowSorcery API, compiles \fB.smc\fR hierarchical statechart files into Rust modules (\fB.smct\fR), binary statechart tables (\fB.smcb\fR), and SVG diagrams, manages silicon-UID-registered fleet devices, and packages or publishes Ed25519-signed ELPK over-the-air (OTA) policy updates over MQTT.
 .SH GLOBAL OPTIONS
 .TP
 .BI \-\-server " URL"
@@ -38,8 +38,8 @@ Verify stored credentials against the configured server.
 .SS "compile"
 Compile a \fB.smc\fR statechart via the hosted compiler.
 .TP
-.BI "flowctl compile " FILE " [\-\-board " SLUG "] [\-\-name " NAME "] [\-\-out " PATH "] [\-\-svg " PATH "] [\-\-json]"
-Compiles \fIFILE\fR for an optional target board (\fBpico2w\fR, \fBesp32s3\fR, \fBnucleo_u545\fR) and writes generated Rust code (\fB\-\-out\fR), an SVG diagram (\fB\-\-svg\fR), or raw JSON (\fB\-\-json\fR).
+.BI "flowctl compile " FILE " [\-\-format smct|smcb] [\-\-board " SLUG "] [\-\-name " NAME "] [\-o|\-\-out " PATH "] [\-\-svg " PATH "] [\-\-json]"
+Compiles \fIFILE\fR for an optional target board (\fBpico2w\fR, \fBesp32s3\fR, \fBnucleo_u545\fR) and writes generated Rust code (\fB\-\-format smct\fR, default) or a raw binary v2 statechart table (\fB\-\-format smcb\fR) to \fIPATH\fR (\fB\-o\fR / \fB\-\-out\fR), an SVG diagram (\fB\-\-svg\fR), or raw JSON (\fB\-\-json\fR). When \fB\-\-format smcb\fR is selected, either \fB\-o\fR/\fB\-\-out\fR or \fB\-\-json\fR is required so raw binary bytes are not written to stdout.
 .SS "device"
 Manage fleet devices and tenant signing keys.
 .TP
@@ -78,6 +78,7 @@ Stored server URL and API key (created with \fB0600\fR permissions on Unix).
 .nf
 flowctl auth login --server https://flowsorcery.com --key fs_live_...
 flowctl compile machine.smc --board pico2w --out machine.rs --svg machine.svg
+flowctl compile sensor.smc --format smcb -o smc/sensor.smcb
 flowctl device register --id pico-01 --board pico2w --uid 0123456789abcdef
 flowctl deploy --device pico-01 --chart pump=pump.smc --broker mqtt://localhost:1883
 .fi

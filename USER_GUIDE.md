@@ -1,6 +1,6 @@
 # `flowctl` User Guide
 
-`flowctl` is the command-line interface for the **FlowSorcery** embedded Rust platform. It lets you authenticate with the hosted compiler and fleet service, compile `.smc` statecharts into Rust modules and SVG diagrams, register silicon-UID-locked devices, and package or publish signed **ELPK** over-the-air (OTA) policy updates over MQTT.
+`flowctl` is the command-line interface for the **FlowSorcery** embedded Rust platform. It lets you authenticate with the hosted compiler and fleet service, compile `.smc` statecharts into Rust modules (`.smct`), binary statechart tables (`.smcb`), and SVG diagrams, register silicon-UID-locked devices, and package or publish signed **ELPK** over-the-air (OTA) policy updates over MQTT.
 
 ---
 
@@ -54,23 +54,28 @@ flowctl auth status
 
 ### `flowctl compile` — Compile `.smc` Statecharts
 
-Compile a `.smc` state machine chart using the hosted compiler to generate Rust (`statig` / `.smct`) output and an SVG statechart diagram:
+Compile a `.smc` state machine chart using the hosted compiler to generate Rust (`statig` / `.smct`, default) output, a binary `.smcb` statechart table (`--format smcb`), and an optional SVG statechart diagram:
 
 ```bash
+# Default format: Rust (.smct) module + SVG diagram
 flowctl compile machine.smc \
   --board pico2w \
   --name machine \
   --out src/machine.rs \
   --svg docs/machine.svg
+
+# Binary table format: .smcb (requires -o/--out or --json)
+flowctl compile sensor.smc --format smcb -o smc/sensor.smcb
 ```
 
 **Options:**
 - `<FILE>`: Path to the `.smc` file (required)
+- `--format <smct|smcb>`: Output format (`smct` for Rust `statig` code, `smcb` for binary v2 statechart table; default: `smct`)
 - `--board <SLUG>`: Target board slug (`pico2w`, `esp32s3`, `nucleo_u545`)
 - `--name <NAME>`: State machine name (defaults to `<FILE>` stem)
-- `--out <PATH>`: Write generated Rust module to `<PATH>`
+- `-o`, `--out <PATH>`: Write compiled output (`.smct` Rust module or raw `.smcb` binary table) to `<PATH>`. Required with `--format smcb` unless `--json` is passed.
 - `--svg <PATH>`: Write rendered SVG diagram to `<PATH>`
-- `--json`: Output raw JSON response from the compiler API
+- `--json`: Output raw JSON response from the compiler API (includes base64-encoded `smcb_b64` when `--format smcb` is requested)
 
 ---
 
