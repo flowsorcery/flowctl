@@ -136,6 +136,36 @@ fn extract_const_str_slice(smct: &str, const_name: &str) -> Vec<String> {
 }
 
 fn has_after_event(smct: &str) -> bool {
+    if let Some(fn_start) = smct.find("pub const fn active_delay_us(") {
+        let bytes = smct.as_bytes();
+        let mut i = fn_start;
+        while i < bytes.len() {
+            if let Some(next) = skip_rust_non_code(bytes, i) {
+                i = next;
+                continue;
+            }
+            if bytes[i] == b'{' {
+                let open = i;
+                i += 1;
+                let mut depth = 1usize;
+                while i < bytes.len() && depth > 0 {
+                    if let Some(next) = skip_rust_non_code(bytes, i) {
+                        i = next;
+                        continue;
+                    }
+                    match bytes[i] {
+                        b'{' => depth += 1,
+                        b'}' => depth -= 1,
+                        _ => {}
+                    }
+                    i += 1;
+                }
+                return smct[open..i].contains("=> Some(");
+            }
+            i += 1;
+        }
+    }
+
     let Some(start) = smct.find("pub enum HsmEvent") else {
         return false;
     };
@@ -540,7 +570,7 @@ fn skip_rust_non_code(bytes: &[u8], i: usize) -> Option<usize> {
                 j += 1;
             }
         }
-        return Some(j);
+        return Some(if depth > 0 { len } else { j });
     }
 
     // Raw string: r"...", r#"..."#, br#"..."#, cr#"..."#
@@ -638,7 +668,7 @@ fn find_fn_main_pos(src: &str) -> Option<usize> {
             continue;
         }
         for pat in ["async fn main(", "fn main("] {
-            if src[i..].starts_with(pat) {
+            if bytes[i..].starts_with(pat.as_bytes()) {
                 let prev_ok = i == 0
                     || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
                 if prev_ok {
@@ -955,9 +985,14 @@ pub fn wire_into_project(
     let main_orig = std::fs::read_to_string(&main_path)?;
 
     let planned_lib = plan_lib_rs(&lib_orig, &meta);
-    let planned_messages = plan_messages_rs(&messages_orig, &meta);
+    let already_in_lib = planned_lib.is_none();
+    let planned_messages = if already_in_lib {
+        None
+    } else {
+        plan_messages_rs(&messages_orig, &meta)
+    };
     let planned_main = plan_main_rs(&main_orig, &meta, &main_path)?;
-    let planned_test = if test_path.exists() {
+    let planned_test = if test_path.exists() || already_in_lib {
         None
     } else {
         Some(generate_host_test_rs(&meta))
@@ -1178,6 +1213,14 @@ pub enum HsmEvent {
     FaultDetected,
     FaultCleared,
     __After,
+    __Step,
+}
+
+pub const fn active_delay_us(state: &State) -> Option<u64> {
+    match state {
+        State::Quiet {} => None,
+        State::Warning {} => Some(5000000),
+    }
 }
 "#;
         let resp = resp_with_smct(smct);
@@ -1205,6 +1248,14 @@ pub const SLOTS: &[&str] = &["threshold"];
 
 pub enum HsmEvent {
     Ping,
+    __After,
+    __Step,
+}
+
+pub const fn active_delay_us(state: &State) -> Option<u64> {
+    match state {
+        State::Idle {} => None,
+    }
 }
 "#;
         let mut bare_resp = resp_with_smct(no_timer_smct);
@@ -1284,5 +1335,15 @@ pub enum HsmEvent {
             fs::read_to_string(dest.join("README.md")).unwrap(),
             "starter fixture\n"
         );
+    }
+
+    #[test]
+    fn find_fn_main_handles_non_ascii_utf8_outside_comments_without_panicking() {
+        let src = "const α: usize = 1;\nasync fn main() {}\n";
+        let pos = find_fn_main_pos(src).expect("should find async fn main after non-ASCII ident");
+        assert_eq!(&src[pos..pos + 14], "async fn main(");
+
+        let unclosed = "/* unclosed block comment α";
+        assert_eq!(find_fn_main_pos(unclosed), None);
     }
 }
