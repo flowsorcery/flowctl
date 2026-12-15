@@ -38,8 +38,8 @@ Verify stored credentials against the configured server.
 .SS "compile"
 Compile a \fB.smc\fR statechart via the hosted compiler.
 .TP
-.BI "flowctl compile " FILE " [\-\-format smct|smcb] [\-\-board " SLUG "] [\-\-name " NAME "] [\-o|\-\-out " PATH "] [\-\-svg " PATH "] [\-\-json]"
-Compiles \fIFILE\fR for an optional target board (\fBpico2w\fR, \fBesp32s3\fR, \fBnucleo_u545\fR) and writes generated Rust code (\fB\-\-format smct\fR, default) or a raw binary v2 statechart table (\fB\-\-format smcb\fR) to \fIPATH\fR (\fB\-o\fR / \fB\-\-out\fR), an SVG diagram (\fB\-\-svg\fR), or raw JSON (\fB\-\-json\fR). When \fB\-\-format smcb\fR is selected, either \fB\-o\fR/\fB\-\-out\fR or \fB\-\-json\fR is required so raw binary bytes are not written to stdout.
+.BI "flowctl compile " FILE " [\-\-format smct|smcb] [\-\-board " SLUG "] [\-\-name " NAME "] [\-o|\-\-out " PATH "] [\-\-svg " PATH "] [\-\-project " DIR "|\-\-new\-project " DIR " [\-\-starter\-repo " URL|PATH "]] [\-\-json]"
+Compiles \fIFILE\fR for an optional target board (\fBpico2w\fR, \fBesp32s3\fR, \fBnucleo_u545\fR) and writes generated Rust code (\fB\-\-format smct\fR, default) or a raw binary v2 statechart table (\fB\-\-format smcb\fR) to \fIPATH\fR (\fB\-o\fR / \fB\-\-out\fR), an SVG diagram (\fB\-\-svg\fR), or raw JSON (\fB\-\-json\fR). When \fB\-\-format smcb\fR is selected, either \fB\-o\fR/\fB\-\-out\fR or \fB\-\-json\fR is required so raw binary bytes are not written to stdout. Passing \fB\-\-project\fR wires the compiled HSM into an existing \fBfls\-starter\fR workspace (preserving any previously added HSMs); passing \fB\-\-new\-project\fR clones a fresh \fBfls\-starter\fR into \fIDIR\fR (using \fB\-\-starter\-repo\fR or \fBFLS_STARTER_REPO\fR) and wires the HSM in, then prints a \fBTODO\fR reminder for connecting input events.
 .SS "device"
 Manage fleet devices and tenant signing keys.
 .TP
@@ -68,6 +68,9 @@ Overrides the server URL stored in the credentials file.
 .B FLS_API_KEY
 Overrides the API key stored in the credentials file.
 .TP
+.B FLS_STARTER_REPO
+Overrides the default \fBfls\-starter\fR git URL cloned by \fBflowctl compile \-\-new\-project\fR.
+.TP
 .B XDG_CONFIG_HOME
 Base directory for \fIfls/credentials.json\fR on Unix systems.
 .SH FILES
@@ -79,6 +82,8 @@ Stored server URL and API key (created with \fB0600\fR permissions on Unix).
 flowctl auth login --server https://flowsorcery.com --key fs_live_...
 flowctl compile machine.smc --board pico2w --out machine.rs --svg machine.svg
 flowctl compile sensor.smc --format smcb -o smc/sensor.smcb
+flowctl compile alerter.smc --project ./my-project
+flowctl compile alerter.smc --new-project ./my-new-project
 flowctl device register --id pico-01 --board pico2w --uid 0123456789abcdef
 flowctl deploy --device pico-01 --chart pump=pump.smc --broker mqtt://localhost:1883
 .fi

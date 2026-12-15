@@ -89,6 +89,30 @@ struct CompileCommandArgs {
         help = "Output format (smct or smcb)"
     )]
     format: flowctl::commands::compile::CompileFormat,
+
+    #[arg(
+        long,
+        value_name = "DIR",
+        conflicts_with = "new_project",
+        help = "Wire compiled HSM into an existing fls-starter project"
+    )]
+    project: Option<PathBuf>,
+
+    #[arg(
+        long,
+        value_name = "DIR",
+        conflicts_with = "project",
+        help = "Clone a fresh fls-starter into DIR and wire the compiled HSM in"
+    )]
+    new_project: Option<PathBuf>,
+
+    #[arg(
+        long,
+        value_name = "URL|PATH",
+        requires = "new_project",
+        help = "Git URL or local path used by --new-project (overrides FLS_STARTER_REPO)"
+    )]
+    starter_repo: Option<String>,
 }
 
 #[derive(Args)]
@@ -186,6 +210,19 @@ async fn main() -> anyhow::Result<()> {
         },
 
         Commands::Compile(args) => {
+            let project_target = if let Some(dir) = args.project {
+                Some(flowctl::commands::project::ProjectTarget::Existing(dir))
+            } else {
+                args.new_project.map(|dir| {
+                    let repo = args
+                        .starter_repo
+                        .or_else(|| std::env::var("FLS_STARTER_REPO").ok().filter(|s| !s.is_empty()))
+                        .unwrap_or_else(|| {
+                            flowctl::commands::project::DEFAULT_STARTER_REPO.to_string()
+                        });
+                    flowctl::commands::project::ProjectTarget::New { dir, repo }
+                })
+            };
             let compile_args = flowctl::commands::compile::CompileArgs {
                 file: &args.file,
                 name: args.name.as_deref(),
@@ -194,6 +231,7 @@ async fn main() -> anyhow::Result<()> {
                 svg: args.svg.as_deref(),
                 json: args.json,
                 format: args.format,
+                project: project_target.as_ref(),
             };
             flowctl::commands::compile::run_compile(&client, compile_args).await?;
         }
@@ -275,5 +313,63 @@ mod tests {
             }
             _ => panic!("expected Compile command"),
         }
+    }
+
+    #[test]
+    fn cli_parses_compile_project_and_new_project_flags() {
+        let existing = Cli::try_parse_from(["flowctl", "compile", "alerter.smc", "--project", "./my-app"])
+            .expect("parse --project");
+        match existing.command {
+            Commands::Compile(args) => {
+                assert_eq!(args.project, Some(PathBuf::from("./my-app")));
+                assert_eq!(args.new_project, None);
+            }
+            _ => panic!("expected Compile command"),
+        }
+
+        let fresh = Cli::try_parse_from([
+            "flowctl",
+            "compile",
+            "alerter.smc",
+            "--new-project",
+            "./fresh",
+            "--starter-repo",
+            "/tmp/starter",
+        ])
+        .expect("parse --new-project --starter-repo");
+        match fresh.command {
+            Commands::Compile(args) => {
+                assert_eq!(args.project, None);
+                assert_eq!(args.new_project, Some(PathBuf::from("./fresh")));
+                assert_eq!(args.starter_repo.as_deref(), Some("/tmp/starter"));
+            }
+            _ => panic!("expected Compile command"),
+        }
+
+        assert!(
+            Cli::try_parse_from([
+                "flowctl",
+                "compile",
+                "alerter.smc",
+                "--project",
+                "./a",
+                "--new-project",
+                "./b",
+            ])
+            .is_err(),
+            "--project and --new-project must conflict"
+        );
+
+        assert!(
+            Cli::try_parse_from([
+                "flowctl",
+                "compile",
+                "alerter.smc",
+                "--starter-repo",
+                "/tmp/starter",
+            ])
+            .is_err(),
+            "--starter-repo must require --new-project"
+        );
     }
 }

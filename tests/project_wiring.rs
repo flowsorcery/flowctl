@@ -119,6 +119,7 @@ pub enum HsmEvent {
 
 fn create_fixture(root: &Path, lib_rs: &str, messages_rs: &str, main_rs: &str) {
     fs::create_dir_all(root.join("smc")).unwrap();
+    fs::write(root.join("smc/supervisor.smc"), "initial; Idle; initial => Idle;\n").unwrap();
     fs::create_dir_all(root.join("actors/src")).unwrap();
     fs::create_dir_all(root.join("actors/tests")).unwrap();
     fs::create_dir_all(root.join("app/src")).unwrap();
@@ -347,4 +348,112 @@ fn idempotent_recompile_and_same_path_source() {
         .files
         .iter()
         .any(|f| f.path.ends_with("app/src/main.rs") && f.status == ChangeStatus::SkippedAlreadyWired));
+}
+
+#[tokio::test]
+async fn cli_end_to_end_new_project_and_json_stdout_purity() {
+    use std::process::Command;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    // 1. Create a local starter git repo fixture
+    let repo_dir = tempfile::tempdir().unwrap();
+    create_fixture(
+        repo_dir.path(),
+        STARTER_LIB_WITH_MARKERS,
+        STARTER_MESSAGES_WITH_MARKERS,
+        STARTER_MAIN_WITH_MARKERS,
+    );
+    for args in [
+        vec!["init"],
+        vec!["config", "user.email", "test@example.com"],
+        vec!["config", "user.name", "Test"],
+        vec!["add", "."],
+        vec!["commit", "-m", "init"],
+    ] {
+        let out = Command::new("git")
+            .args(&args)
+            .current_dir(repo_dir.path())
+            .output()
+            .expect("run git");
+        assert!(out.status.success(), "git {:?} failed", args);
+    }
+
+    // 2. Start a minimal local HTTP server returning a valid CompileResponse JSON
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let resp_body = serde_json::to_string(&make_resp(
+        ALERTER_SMCT,
+        &["fault_detected", "fault_cleared"],
+        &[],
+        &[],
+    ))
+    .unwrap();
+
+    let server_task = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buf = [0u8; 4096];
+        let _ = socket.read(&mut buf).await;
+        let http = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            resp_body.len(),
+            resp_body
+        );
+        socket.write_all(http.as_bytes()).await.unwrap();
+    });
+
+    // 3. Run the real flowctl binary with --new-project --starter-repo --json
+    let work = tempfile::tempdir().unwrap();
+    let smc_in = work.path().join("alerter.smc");
+    fs::write(&smc_in, ALERTER_SMC).unwrap();
+    let dest = work.path().join("fresh_app");
+
+    let bin = env!("CARGO_BIN_EXE_flowctl");
+    let output = tokio::task::spawn_blocking(move || {
+        Command::new(bin)
+            .args([
+                "--server",
+                &format!("http://{addr}"),
+                "--key",
+                "test_key",
+                "compile",
+                smc_in.to_str().unwrap(),
+                "--new-project",
+                dest.to_str().unwrap(),
+                "--starter-repo",
+                repo_dir.path().to_str().unwrap(),
+                "--json",
+            ])
+            .output()
+            .expect("run flowctl binary")
+    })
+    .await
+    .unwrap();
+
+    server_task.await.unwrap();
+    assert!(
+        output.status.success(),
+        "flowctl failed:\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    // stdout must be pure valid JSON
+    let stdout_str = String::from_utf8(output.stdout).unwrap();
+    let parsed: serde_json::Value =
+        serde_json::from_str(&stdout_str).expect("stdout must be pure JSON when --json is set");
+    assert_eq!(parsed["events"][0], "fault_detected");
+
+    // stderr must contain the human reminder and TODO(flowctl) location
+    let stderr_str = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr_str.contains("Wired HSM 'alerter'"));
+    assert!(stderr_str.contains("Next steps / TODO:"));
+    assert!(stderr_str.contains("app/src/main.rs:"));
+
+    // Verify wired files inside fresh_app
+    let dest = work.path().join("fresh_app");
+    assert!(dest.join("smc/alerter.smct").is_file());
+    assert!(dest.join("actors/tests/alerter_test.rs").is_file());
+    let main_rs = fs::read_to_string(dest.join("app/src/main.rs")).unwrap();
+    assert!(main_rs.contains("static ALERTER_EVENTS:"));
 }

@@ -66,6 +66,12 @@ flowctl compile machine.smc \
 
 # Binary table format: .smcb (requires -o/--out or --json)
 flowctl compile sensor.smc --format smcb -o smc/sensor.smcb
+
+# Compile and wire into an existing fls-starter project
+flowctl compile alerter.smc --project ./my-project
+
+# Clone a fresh fls-starter project and wire the new HSM into it
+flowctl compile alerter.smc --new-project ./my-new-project
 ```
 
 **Options:**
@@ -75,7 +81,10 @@ flowctl compile sensor.smc --format smcb -o smc/sensor.smcb
 - `--name <NAME>`: State machine name (defaults to `<FILE>` stem)
 - `-o`, `--out <PATH>`: Write compiled output (`.smct` Rust module or raw `.smcb` binary table) to `<PATH>`. Required with `--format smcb` unless `--json` is passed.
 - `--svg <PATH>`: Write rendered SVG diagram to `<PATH>`
-- `--json`: Output raw JSON response from the compiler API (includes base64-encoded `smcb_b64` when `--format smcb` is requested)
+- `--json`: Output raw JSON response from the compiler API (includes base64-encoded `smcb_b64` when `--format smcb` is requested). When combined with `--project` or `--new-project`, wiring reminders print to `stderr` so `stdout` stays pure JSON.
+- `--project <DIR>`: Wire the compiled `.smc` + `.smct` into an existing `fls-starter` project (updates `smc/`, `actors/src/lib.rs`, `actors/src/messages.rs`, `actors/tests/<name>_test.rs`, and `app/src/main.rs`, and prints a `TODO` reminder for connecting input events). Safe to run on projects that already have custom HSMs, and idempotent on re-compile. Requires `--format smct`; mutually exclusive with `--new-project`.
+- `--new-project <DIR>`: Clone a fresh `fls-starter` into `<DIR>` (must not exist or be empty) and wire the compiled HSM into it. Requires `--format smct`; mutually exclusive with `--project`.
+- `--starter-repo <URL|PATH>`: Override the git URL or local path cloned by `--new-project` (also configurable via `FLS_STARTER_REPO`; default: `https://github.com/flowsorcery/fls-starter.git`). Requires `--new-project`.
 
 ---
 

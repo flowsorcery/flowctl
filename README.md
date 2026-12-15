@@ -44,6 +44,10 @@ flowctl auth status
 flowctl compile machine.smc --out machine.rs --svg machine.svg
 flowctl compile sensor.smc --format smcb -o smc/sensor.smcb
 
+# Compile and wire into an existing or freshly cloned fls-starter project
+flowctl compile alerter.smc --project ./my-project
+flowctl compile alerter.smc --new-project ./my-new-project
+
 # Device Fleet Management
 flowctl device pubkey
 flowctl device register --id pico-01 --board pico2w --uid 0123456789abcdef
