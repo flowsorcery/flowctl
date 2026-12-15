@@ -298,6 +298,8 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "dirs",
+ "fls-pcb",
+ "fls-pcb-core",
  "hex",
  "reqwest",
  "rumqttc",
@@ -307,6 +309,28 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "fls-pcb"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "fls-pcb-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "fls-pcb-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -36,6 +36,9 @@ enum Commands {
 
     #[command(about = "Package and deploy signed OTA updates to devices or MQTT broker")]
     Deploy(DeployCommandArgs),
+
+    #[command(about = "Generate, verify, and sync custom PCBs via local EasyEDA Pro")]
+    Pcb(PcbCommandArgs),
 }
 
 #[derive(Args)]
@@ -186,6 +189,223 @@ struct DeployCommandArgs {
     out: Option<PathBuf>,
 }
 
+#[derive(Args)]
+struct PcbCommandArgs {
+    #[arg(
+        long,
+        global = true,
+        env = "FLS_EASYEDA_BIN",
+        value_name = "PATH",
+        help = "Path to easyeda-pro CLI binary (overrides FLS_EASYEDA_BIN / PATH)"
+    )]
+    easyeda_bin: Option<PathBuf>,
+
+    #[command(subcommand)]
+    command: PcbSubcommand,
+}
+
+#[derive(Subcommand)]
+enum PcbSubcommand {
+    #[command(about = "Check local EasyEDA Pro CLI, IPC bridge, and HALF_OFFLINE mode")]
+    Doctor {
+        #[arg(long, help = "Output raw JSON")]
+        json: bool,
+    },
+
+    #[command(about = "Search or look up LCSC / JLCPCB parts via EasyEDA Pro")]
+    Lcsc {
+        #[arg(help = "Search query or LCSC C... ID")]
+        query: Option<String>,
+
+        #[arg(
+            long = "id",
+            value_delimiter = ',',
+            value_name = "C_ID",
+            help = "Exact LCSC part ID(s) to look up (repeatable or comma-separated)"
+        )]
+        ids: Vec<String>,
+
+        #[arg(long, help = "Only show JLCPCB Basic Parts ($0 feeder fee)")]
+        basic_only: bool,
+
+        #[arg(long, help = "Output raw JSON")]
+        json: bool,
+    },
+
+    #[command(about = "Generate EasyEDA Pro schematic, routed PCB, DRC, Gerber/BOM/PnP, and generated_pins.rs")]
+    Generate {
+        #[arg(
+            long,
+            value_name = "FILE",
+            conflicts_with = "bundle",
+            required_unless_present = "bundle",
+            help = "Input .flsboard.json board profile"
+        )]
+        profile: Option<PathBuf>,
+
+        #[arg(
+            long,
+            value_name = "FILE",
+            conflicts_with = "profile",
+            required_unless_present = "profile",
+            help = "Input Workbench wiring JSON bundle"
+        )]
+        bundle: Option<PathBuf>,
+
+        #[arg(
+            short = 'o',
+            long,
+            value_name = "DIR",
+            default_value = ".",
+            help = "Output directory for generated board artifacts"
+        )]
+        out: PathBuf,
+
+        #[arg(long, value_name = "PATH", help = "Custom MCU family pack JSON or directory")]
+        pack: Option<PathBuf>,
+
+        #[arg(
+            long,
+            value_name = "DIR",
+            help = "Also update boards/src/generated_pins.rs inside this starter project"
+        )]
+        starter_dir: Option<PathBuf>,
+
+        #[arg(long, help = "Override board slug when generating from --bundle")]
+        board_slug: Option<String>,
+
+        #[arg(long, help = "Override MCU family when generating from --bundle")]
+        family: Option<String>,
+
+        #[arg(long, help = "Output raw JSON")]
+        json: bool,
+    },
+
+    #[command(about = "Fork an existing .flsboard.json revision into a new unlocked revision")]
+    Fork {
+        #[arg(long, value_name = "FILE", help = "Source .flsboard.json profile")]
+        from: PathBuf,
+
+        #[arg(long, value_name = "REV", help = "New revision identifier (e.g. r2)")]
+        rev: String,
+
+        #[arg(short = 'o', long, value_name = "FILE", help = "Destination .flsboard.json file")]
+        out: PathBuf,
+
+        #[arg(long, help = "Output raw JSON")]
+        json: bool,
+    },
+
+    #[command(about = "Sync a .flsboard.json profile and optional starter generated_pins.rs from Protel2 .net or .eprj3")]
+    Sync {
+        #[arg(long, value_name = "FILE", help = "Board profile (.flsboard.json) to update")]
+        profile: PathBuf,
+
+        #[arg(
+            long,
+            value_name = "PATH",
+            conflicts_with = "net",
+            required_unless_present = "net",
+            help = "EasyEDA Pro .eprj3 file or project directory"
+        )]
+        eprj: Option<PathBuf>,
+
+        #[arg(
+            long,
+            value_name = "FILE",
+            conflicts_with = "eprj",
+            required_unless_present = "eprj",
+            help = "Protel2 .net netlist file"
+        )]
+        net: Option<PathBuf>,
+
+        #[arg(short = 'o', long, value_name = "FILE", help = "Write updated profile here instead of overwriting --profile")]
+        out: Option<PathBuf>,
+
+        #[arg(long, value_name = "PATH", help = "Custom MCU family pack JSON or directory")]
+        pack: Option<PathBuf>,
+
+        #[arg(
+            long,
+            value_name = "DIR",
+            help = "Update boards/src/generated_pins.rs inside this starter project"
+        )]
+        starter_dir: Option<PathBuf>,
+
+        #[arg(long, help = "Output raw JSON")]
+        json: bool,
+    },
+
+    #[command(about = "Verify Protel2 .net or .eprj3 netlist matches a .flsboard.json profile")]
+    Verify {
+        #[arg(long, value_name = "FILE", help = "Board profile (.flsboard.json) to verify against")]
+        profile: PathBuf,
+
+        #[arg(
+            long,
+            value_name = "FILE",
+            conflicts_with = "eprj",
+            required_unless_present = "eprj",
+            help = "Protel2 .net netlist file"
+        )]
+        net: Option<PathBuf>,
+
+        #[arg(
+            long,
+            value_name = "PATH",
+            conflicts_with = "net",
+            required_unless_present = "net",
+            help = "EasyEDA Pro .eprj3 file or project directory"
+        )]
+        eprj: Option<PathBuf>,
+
+        #[arg(long, value_name = "PATH", help = "Custom MCU family pack JSON or directory")]
+        pack: Option<PathBuf>,
+
+        #[arg(long, help = "Output raw JSON")]
+        json: bool,
+    },
+
+    #[command(about = "Scaffold and validate pluggable MCU family packs")]
+    Pack(PcbPackArgs),
+}
+
+#[derive(Args)]
+struct PcbPackArgs {
+    #[command(subcommand)]
+    command: PcbPackSubcommand,
+}
+
+#[derive(Subcommand)]
+enum PcbPackSubcommand {
+    #[command(about = "Scaffold a new MCU family pack directory (<out>/<family_id>/pack.json)")]
+    Init {
+        #[arg(help = "MCU family identifier (e.g. nrf52840, rp2350)")]
+        family_id: String,
+
+        #[arg(
+            short = 'o',
+            long,
+            value_name = "DIR",
+            default_value = ".",
+            help = "Parent directory where <family_id>/ will be created"
+        )]
+        out: PathBuf,
+
+        #[arg(long, help = "Overwrite existing pack.json if present")]
+        force: bool,
+    },
+
+    #[command(about = "Validate an MCU family pack directory or pack.json manifest")]
+    Check {
+        #[arg(value_name = "PATH", help = "Path to pack directory or pack.json")]
+        path: PathBuf,
+
+        #[arg(long, help = "Output raw JSON")]
+        json: bool,
+    },
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
@@ -274,6 +494,109 @@ async fn main() -> anyhow::Result<()> {
                 out: args.out.as_deref(),
             };
             flowctl::commands::deploy::run_deploy(&client, deploy_args).await?;
+        }
+
+        Commands::Pcb(pcb_args) => {
+            let easyeda_bin = pcb_args.easyeda_bin.as_deref();
+            match pcb_args.command {
+                PcbSubcommand::Doctor { json } => {
+                    flowctl::commands::pcb::run_pcb_doctor(easyeda_bin, json)?;
+                }
+                PcbSubcommand::Lcsc {
+                    query,
+                    ids,
+                    basic_only,
+                    json,
+                } => {
+                    flowctl::commands::pcb::run_pcb_lcsc(
+                        easyeda_bin,
+                        query.as_deref(),
+                        &ids,
+                        basic_only,
+                        json,
+                    )?;
+                }
+                PcbSubcommand::Generate {
+                    profile,
+                    bundle,
+                    out,
+                    pack,
+                    starter_dir,
+                    board_slug,
+                    family,
+                    json,
+                } => {
+                    let gen_args = flowctl::commands::pcb::GenerateArgs {
+                        easyeda_bin,
+                        profile: profile.as_deref(),
+                        bundle: bundle.as_deref(),
+                        out_dir: &out,
+                        pack_path: pack.as_deref(),
+                        starter_dir: starter_dir.as_deref(),
+                        board_slug: board_slug.as_deref(),
+                        family_override: family.as_deref(),
+                        json,
+                    };
+                    flowctl::commands::pcb::run_pcb_generate(gen_args)?;
+                }
+                PcbSubcommand::Fork {
+                    from,
+                    rev,
+                    out,
+                    json,
+                } => {
+                    flowctl::commands::pcb::run_pcb_fork(&from, &rev, &out, json)?;
+                }
+                PcbSubcommand::Sync {
+                    profile,
+                    eprj,
+                    net,
+                    out,
+                    pack,
+                    starter_dir,
+                    json,
+                } => {
+                    let sync_args = flowctl::commands::pcb::SyncArgs {
+                        easyeda_bin,
+                        profile_path: &profile,
+                        eprj_path: eprj.as_deref(),
+                        net_path: net.as_deref(),
+                        out_path: out.as_deref(),
+                        pack_path: pack.as_deref(),
+                        starter_dir: starter_dir.as_deref(),
+                        json,
+                    };
+                    flowctl::commands::pcb::run_pcb_sync(sync_args)?;
+                }
+                PcbSubcommand::Verify {
+                    profile,
+                    net,
+                    eprj,
+                    pack,
+                    json,
+                } => {
+                    flowctl::commands::pcb::run_pcb_verify(
+                        easyeda_bin,
+                        &profile,
+                        net.as_deref(),
+                        eprj.as_deref(),
+                        pack.as_deref(),
+                        json,
+                    )?;
+                }
+                PcbSubcommand::Pack(pack_args) => match pack_args.command {
+                    PcbPackSubcommand::Init {
+                        family_id,
+                        out,
+                        force,
+                    } => {
+                        flowctl::commands::pcb::run_pcb_pack_init(&family_id, &out, force)?;
+                    }
+                    PcbPackSubcommand::Check { path, json } => {
+                        flowctl::commands::pcb::run_pcb_pack_check(&path, json)?;
+                    }
+                },
+            }
         }
     }
 
@@ -370,6 +693,95 @@ mod tests {
             ])
             .is_err(),
             "--starter-repo must require --new-project"
+        );
+    }
+
+    #[test]
+    fn cli_parses_all_pcb_subcommands() {
+        assert!(Cli::try_parse_from(["flowctl", "pcb", "doctor"]).is_ok());
+        assert!(Cli::try_parse_from(["flowctl", "pcb", "lcsc", "ESP32", "--basic-only"]).is_ok());
+        assert!(
+            Cli::try_parse_from([
+                "flowctl",
+                "pcb",
+                "generate",
+                "--profile",
+                "board.flsboard.json",
+                "--out",
+                "/tmp/out"
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "flowctl",
+                "pcb",
+                "generate",
+                "--bundle",
+                "wb.json",
+                "--out",
+                "/tmp/out"
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "flowctl",
+                "pcb",
+                "generate",
+                "--profile",
+                "a.json",
+                "--bundle",
+                "b.json"
+            ])
+            .is_err()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "flowctl",
+                "pcb",
+                "fork",
+                "--from",
+                "r1.json",
+                "--rev",
+                "r2",
+                "--out",
+                "r2.json"
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "flowctl",
+                "pcb",
+                "sync",
+                "--profile",
+                "b.json",
+                "--net",
+                "n.net",
+                "--starter-dir",
+                "./starter"
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "flowctl",
+                "pcb",
+                "verify",
+                "--net",
+                "n.net",
+                "--profile",
+                "b.json"
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from(["flowctl", "pcb", "pack", "init", "nrf52840", "--out", "/tmp"])
+                .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from(["flowctl", "pcb", "pack", "check", "/tmp/nrf52840"]).is_ok()
         );
     }
 }

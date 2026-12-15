@@ -15,6 +15,8 @@ path = "src/lib.rs"
 
 [dependencies]
 clap = { version = "4", features = ["derive", "env"] }
+fls-pcb-core = { path = "../crates/fls-pcb-core" }
+fls-pcb = { path = "../crates/fls-pcb" }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rumqttc = "0.24"
 tokio = { version = "1", features = ["full"] }
