@@ -88,11 +88,12 @@ fn sample_r1_profile_json(locked: bool) -> Value {
             { "name": "NET_LED1_ANODE", "endpoints": ["LED1-A", "R1-2"] },
             { "name": "NET_LED1_DRV", "endpoints": ["R1-1", "U1-IO4"] }
         ],
-        "easyeda": {
+        "eda": {
+            "backend": "KiCad10",
             "project_name": "esp32s3-devkit-template-r1",
-            "eprj3_rel_path": null,
+            "project_rel_path": null,
             "netlist_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-            "drc_sch_passed": false,
+            "erc_passed": false,
             "drc_pcb_passed": false,
             "last_generated_at": null,
             "last_synced_at": null,
@@ -108,72 +109,111 @@ fn sample_r1_profile_json(locked: bool) -> Value {
     })
 }
 
-fn matching_protel2_netlist(btn_pin_num: &str, btn_pin_name: &str) -> String {
+fn matching_kicad_netlist(btn_pin_num: &str, btn_pin_name: &str) -> String {
     format!(
-        "\
-[
-U1
-ESP32-S3-WROOM-1
-]
-[
-LED1
-LED-0603
-]
-[
-R1
-RES-0603
-]
-[
-SW1
-SW-SMD
-]
-[
-J1
-CONN-4P
-]
-(
-3V3
-U1-2 ESP32-S3-WROOM-1-3V3 Power
-J1-2 CONN-4P-2 Passive
-)
-(
-GND
-U1-1 ESP32-S3-WROOM-1-GND Power
-LED1-K LED-0603-K Passive
-SW1-3 SW-SMD-3 Passive
-J1-1 CONN-4P-1 Passive
-)
-(
-NET_LED1_DRV
-U1-4 ESP32-S3-WROOM-1-IO4 Bidirectional
-R1-1 RES-0603-1 Passive
-)
-(
-NET_LED1_ANODE
-R1-2 RES-0603-2 Passive
-LED1-A LED-0603-A Passive
-)
-(
-NET_BTN1
-U1-{btn_pin_num} ESP32-S3-WROOM-1-{btn_pin_name} Bidirectional
-SW1-1 SW-SMD-1 Passive
-)
-(
-I2C0_SDA
-U1-12 ESP32-S3-WROOM-1-IO8 Bidirectional
-J1-3 CONN-4P-3 Passive
-)
-(
-I2C0_SCL
-U1-17 ESP32-S3-WROOM-1-IO9 Bidirectional
-J1-4 CONN-4P-4 Passive
-)
-"
+        r##"(export (version "E")
+  (design
+    (source "/tmp/esp32s3-devkit-template.kicad_sch")
+    (date "2026-12-16T08:00:00+0000")
+    (tool "Eeschema 10.0.9"))
+  (components
+    (comp (ref "U1")
+      (value "ESP32-S3-WROOM-1-N16R8")
+      (footprint "RF_Module:ESP32-S3-WROOM-1")
+      (property (name "FLS_CoreSupport") (value "no")))
+    (comp (ref "U101")
+      (value "USBLC6-2SC6")
+      (footprint "Package_TO_SOT_SMD:SOT-23-6")
+      (property (name "FLS_CoreSupport") (value "yes")))
+    (comp (ref "R1")
+      (value "1k")
+      (footprint "Resistor_SMD:R_0603_1608Metric"))
+    (comp (ref "LED1")
+      (value "RED_LED")
+      (footprint "LED_SMD:LED_0603_1608Metric"))
+    (comp (ref "SW1")
+      (value "TS-1187A")
+      (footprint "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A"))
+    (comp (ref "J1")
+      (value "Conn_01x04")
+      (footprint "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical")))
+  (nets
+    (net (code "1") (name "GND") (class "Power")
+      (node (ref "U1") (pin "1") (pinfunction "GND") (pintype "power_in"))
+      (node (ref "U101") (pin "2") (pinfunction "GND") (pintype "power_in"))
+      (node (ref "#FLG01") (pin "1") (pinfunction "Power") (pintype "power_out"))
+      (node (ref "LED1") (pin "1") (pinfunction "K_1") (pintype "passive"))
+      (node (ref "SW1") (pin "3") (pinfunction "3_3") (pintype "passive"))
+      (node (ref "J1") (pin "1") (pinfunction "Pin_1_1") (pintype "passive")))
+    (net (code "2") (name "3V3") (class "Power")
+      (node (ref "U1") (pin "2") (pinfunction "3V3") (pintype "power_in"))
+      (node (ref "J1") (pin "2") (pinfunction "Pin_2_2") (pintype "passive")))
+    (net (code "3") (name "/NET_LED1_DRV") (class "Default")
+      (node (ref "U1") (pin "4") (pinfunction "IO4_4") (pintype "bidirectional"))
+      (node (ref "R1") (pin "1") (pinfunction "~") (pintype "passive")))
+    (net (code "4") (name "/NET_LED1_ANODE") (class "Default")
+      (node (ref "R1") (pin "2") (pinfunction "~") (pintype "passive"))
+      (node (ref "LED1") (pin "2") (pinfunction "A_2") (pintype "passive")))
+    (net (code "5") (name "/NET_BTN1") (class "Default")
+      (node (ref "U1") (pin "{btn_pin_num}") (pinfunction "{btn_pin_name}_{btn_pin_num}") (pintype "bidirectional"))
+      (node (ref "SW1") (pin "1") (pinfunction "1_1") (pintype "passive")))
+    (net (code "6") (name "/I2C0_SDA") (class "Default")
+      (node (ref "U1") (pin "12") (pinfunction "IO8_12") (pintype "bidirectional"))
+      (node (ref "J1") (pin "3") (pinfunction "Pin_3_3") (pintype "passive")))
+    (net (code "7") (name "/I2C0_SCL") (class "Default")
+      (node (ref "U1") (pin "17") (pinfunction "IO9_17") (pintype "bidirectional"))
+      (node (ref "J1") (pin "4") (pinfunction "Pin_4_4") (pintype "passive")))))
+"##
     )
 }
 
 fn write_json(path: &Path, val: &Value) {
     fs::write(path, serde_json::to_string_pretty(val).unwrap()).unwrap();
+}
+
+#[test]
+fn help_describes_kicad10_and_freerouting_without_legacy_eda() {
+    for args in [
+        vec!["pcb", "--help"],
+        vec!["pcb", "doctor", "--help"],
+        vec!["pcb", "lcsc", "--help"],
+        vec!["pcb", "generate", "--help"],
+        vec!["pcb", "sync", "--help"],
+        vec!["pcb", "verify", "--help"],
+    ] {
+        let out = Command::new(flowctl_bin())
+            .args(&args)
+            .output()
+            .expect("run flowctl --help");
+        assert!(
+            out.status.success(),
+            "help failed for {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let lower = stdout.to_ascii_lowercase();
+        assert!(
+            !lower.contains("easyeda") && !lower.contains("eprj") && !lower.contains("half_offline"),
+            "unexpected legacy EDA reference in `{args:?}` help:\n{stdout}"
+        );
+    }
+
+    let pcb_help = Command::new(flowctl_bin())
+        .args(["pcb", "--help"])
+        .output()
+        .expect("run flowctl pcb --help");
+    let pcb_stdout = String::from_utf8_lossy(&pcb_help.stdout);
+    let pcb_lower = pcb_stdout.to_ascii_lowercase();
+    assert!(
+        pcb_lower.contains("kicad 10") && pcb_lower.contains("freerouting"),
+        "expected KiCad 10 and Freerouting in `flowctl pcb --help`, got:\n{pcb_stdout}"
+    );
+    assert!(
+        pcb_stdout.contains("--kicad-dir")
+            && pcb_stdout.contains("--kicad-appimage")
+            && pcb_stdout.contains("--freerouting-bin"),
+        "expected KiCad/Freerouting runtime flags in `flowctl pcb --help`, got:\n{pcb_stdout}"
+    );
 }
 
 #[test]
@@ -265,14 +305,17 @@ fn verify_command_exits_zero_on_match_and_nonzero_with_pin_diff_on_mismatch() {
     let mismatch_net_path = dir.path().join("mismatch.net");
 
     write_json(&profile_path, &sample_r1_profile_json(false));
-    fs::write(&matching_net_path, matching_protel2_netlist("5", "IO5")).unwrap();
-    fs::write(&mismatch_net_path, matching_protel2_netlist("6", "IO6")).unwrap();
+    fs::write(&matching_net_path, matching_kicad_netlist("5", "IO5")).unwrap();
+    fs::write(&mismatch_net_path, matching_kicad_netlist("6", "IO6")).unwrap();
 
+    // Pure-Rust .net parsing must succeed even when KiCad binary discovery points nowhere.
     let ok_out = Command::new(flowctl_bin())
+        .env("FLS_KICAD_DIR", "/nonexistent/kicad-10")
+        .env("FLS_FREEROUTING_BIN", "/nonexistent/freerouting-cli")
         .args([
             "pcb",
             "verify",
-            "--net",
+            "--project",
             matching_net_path.to_str().unwrap(),
             "--profile",
             profile_path.to_str().unwrap(),
@@ -282,7 +325,7 @@ fn verify_command_exits_zero_on_match_and_nonzero_with_pin_diff_on_mismatch() {
 
     assert!(
         ok_out.status.success(),
-        "verify should succeed on matching netlist: stdout={} stderr={}",
+        "verify should succeed on matching KiCad .net without KiCad binary: stdout={} stderr={}",
         String::from_utf8_lossy(&ok_out.stdout),
         String::from_utf8_lossy(&ok_out.stderr)
     );
@@ -291,7 +334,7 @@ fn verify_command_exits_zero_on_match_and_nonzero_with_pin_diff_on_mismatch() {
         .args([
             "pcb",
             "verify",
-            "--net",
+            "--project",
             mismatch_net_path.to_str().unwrap(),
             "--profile",
             profile_path.to_str().unwrap(),
@@ -315,7 +358,7 @@ fn verify_command_exits_zero_on_match_and_nonzero_with_pin_diff_on_mismatch() {
 }
 
 #[test]
-fn sync_command_updates_starter_pins_and_rejects_pin_hazards() {
+fn sync_command_updates_eda_sha_starter_pins_and_rejects_pin_hazards() {
     let dir = TempDir::new().unwrap();
     let profile_path = dir.path().join("board.flsboard.json");
     let valid_swap_net = dir.path().join("swap_io6.net");
@@ -326,16 +369,19 @@ fn sync_command_updates_starter_pins_and_rejects_pin_hazards() {
     fs::write(&pins_rs_path, "// initial\n").unwrap();
 
     write_json(&profile_path, &sample_r1_profile_json(false));
-    fs::write(&valid_swap_net, matching_protel2_netlist("6", "IO6")).unwrap();
-    fs::write(&hazard_net, matching_protel2_netlist("27", "IO0")).unwrap();
+    fs::write(&valid_swap_net, matching_kicad_netlist("6", "IO6")).unwrap();
+    fs::write(&hazard_net, matching_kicad_netlist("27", "IO0")).unwrap();
 
+    // Pure-Rust .net parsing must succeed even when KiCad binary discovery points nowhere.
     let ok_out = Command::new(flowctl_bin())
+        .env("FLS_KICAD_DIR", "/nonexistent/kicad-10")
+        .env("FLS_FREEROUTING_BIN", "/nonexistent/freerouting-cli")
         .args([
             "pcb",
             "sync",
             "--profile",
             profile_path.to_str().unwrap(),
-            "--net",
+            "--project",
             valid_swap_net.to_str().unwrap(),
             "--starter-dir",
             starter_dir.to_str().unwrap(),
@@ -345,10 +391,22 @@ fn sync_command_updates_starter_pins_and_rejects_pin_hazards() {
 
     assert!(
         ok_out.status.success(),
-        "sync should succeed on valid pin swap: stdout={} stderr={}",
+        "sync should succeed on valid KiCad .net swap without KiCad binary: stdout={} stderr={}",
         String::from_utf8_lossy(&ok_out.stdout),
         String::from_utf8_lossy(&ok_out.stderr)
     );
+
+    let updated_profile: Value =
+        serde_json::from_str(&fs::read_to_string(&profile_path).unwrap()).unwrap();
+    let updated_sha = updated_profile["eda"]["netlist_sha256"]
+        .as_str()
+        .expect("eda.netlist_sha256 string");
+    assert_eq!(updated_sha.len(), 64);
+    assert_ne!(
+        updated_sha,
+        "0000000000000000000000000000000000000000000000000000000000000000"
+    );
+
     let pins_rs = fs::read_to_string(&pins_rs_path).unwrap();
     assert!(
         pins_rs.contains("pub const BTN1_PIN: u8 = 6;"),
@@ -361,7 +419,7 @@ fn sync_command_updates_starter_pins_and_rejects_pin_hazards() {
             "sync",
             "--profile",
             profile_path.to_str().unwrap(),
-            "--net",
+            "--project",
             hazard_net.to_str().unwrap(),
             "--starter-dir",
             starter_dir.to_str().unwrap(),
@@ -388,25 +446,53 @@ fn sync_command_updates_starter_pins_and_rejects_pin_hazards() {
 }
 
 #[test]
-fn doctor_missing_binary_prints_install_and_half_offline_instructions() {
+fn doctor_missing_runtime_prints_kicad_and_freerouting_instructions() {
     let out = Command::new(flowctl_bin())
         .args([
             "pcb",
             "doctor",
-            "--easyeda-bin",
-            "/nonexistent/path/to/easyeda-pro",
+            "--kicad-dir",
+            "/nonexistent/path/to/kicad-10",
+            "--freerouting-bin",
+            "/nonexistent/path/to/freerouting-cli",
         ])
         .output()
         .expect("run flowctl pcb doctor");
 
-    assert!(!out.status.success(), "doctor must fail when binary missing");
+    assert!(!out.status.success(), "doctor must fail when runtime missing");
     let combined = format!(
         "{}\n{}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
+    let lower = combined.to_ascii_lowercase();
     assert!(
-        combined.contains("HALF_OFFLINE") && combined.to_ascii_lowercase().contains("easyeda"),
-        "expected install + HALF_OFFLINE instructions, got:\n{combined}"
+        lower.contains("kicad") && lower.contains("freerouting"),
+        "expected KiCad 10 + Freerouting install instructions, got:\n{combined}"
+    );
+    assert!(
+        !lower.contains("easyeda") && !lower.contains("half_offline"),
+        "must not mention EasyEDA or HALF_OFFLINE, got:\n{combined}"
+    );
+}
+
+#[test]
+fn lcsc_offline_curated_lookup_prints_basic_part() {
+    let out = Command::new(flowctl_bin())
+        .env("FLS_LCSC_OFFLINE", "1")
+        .args(["pcb", "lcsc", "--id", "C2286"])
+        .output()
+        .expect("run flowctl pcb lcsc");
+
+    assert!(
+        out.status.success(),
+        "lcsc offline lookup failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("C2286") && stdout.contains("Basic Part"),
+        "expected C2286 Basic Part in output, got:\n{stdout}"
     );
 }

@@ -37,7 +37,7 @@ enum Commands {
     #[command(about = "Package and deploy signed OTA updates to devices or MQTT broker")]
     Deploy(DeployCommandArgs),
 
-    #[command(about = "Generate, verify, and sync custom PCBs via local EasyEDA Pro")]
+    #[command(about = "Generate, verify, and sync custom PCBs via KiCad 10 and Freerouting")]
     Pcb(PcbCommandArgs),
 }
 
@@ -194,11 +194,28 @@ struct PcbCommandArgs {
     #[arg(
         long,
         global = true,
-        env = "FLS_EASYEDA_BIN",
-        value_name = "PATH",
-        help = "Path to easyeda-pro CLI binary (overrides FLS_EASYEDA_BIN / PATH)"
+        value_name = "DIR",
+        conflicts_with = "kicad_appimage",
+        help = "Path to extracted KiCad 10 directory (overrides FLS_KICAD_DIR / auto-discovery)"
     )]
-    easyeda_bin: Option<PathBuf>,
+    kicad_dir: Option<PathBuf>,
+
+    #[arg(
+        long,
+        global = true,
+        value_name = "PATH",
+        conflicts_with = "kicad_dir",
+        help = "Path to KiCad 10.0.9 AppImage (overrides FLS_KICAD_APPIMAGE / auto-discovery)"
+    )]
+    kicad_appimage: Option<PathBuf>,
+
+    #[arg(
+        long,
+        global = true,
+        value_name = "PATH",
+        help = "Path to freerouting-cli binary (overrides FLS_FREEROUTING_BIN / PATH)"
+    )]
+    freerouting_bin: Option<PathBuf>,
 
     #[command(subcommand)]
     command: PcbSubcommand,
@@ -206,13 +223,13 @@ struct PcbCommandArgs {
 
 #[derive(Subcommand)]
 enum PcbSubcommand {
-    #[command(about = "Check local EasyEDA Pro CLI, IPC bridge, and HALF_OFFLINE mode")]
+    #[command(about = "Check local KiCad 10 runtime (kicad-cli, pcbnew, stock symbols) and Freerouting CLI")]
     Doctor {
         #[arg(long, help = "Output raw JSON")]
         json: bool,
     },
 
-    #[command(about = "Search or look up LCSC / JLCPCB parts via EasyEDA Pro")]
+    #[command(about = "Search or look up LCSC / JLCPCB parts")]
     Lcsc {
         #[arg(help = "Search query or LCSC C... ID")]
         query: Option<String>,
@@ -232,7 +249,7 @@ enum PcbSubcommand {
         json: bool,
     },
 
-    #[command(about = "Generate EasyEDA Pro schematic, routed PCB, DRC, Gerber/BOM/PnP, and generated_pins.rs")]
+    #[command(about = "Generate KiCad 10 schematic, Freerouting-routed PCB, ERC/DRC, Gerber/BOM/PnP, 3D renders, and generated_pins.rs")]
     Generate {
         #[arg(
             long,
@@ -296,7 +313,7 @@ enum PcbSubcommand {
         json: bool,
     },
 
-    #[command(about = "Sync a .flsboard.json profile and optional starter generated_pins.rs from Protel2 .net or .eprj3")]
+    #[command(about = "Sync a .flsboard.json profile and optional starter generated_pins.rs from a KiCad 10 project, .kicad_sch, or .net file")]
     Sync {
         #[arg(long, value_name = "FILE", help = "Board profile (.flsboard.json) to update")]
         profile: PathBuf,
@@ -304,20 +321,9 @@ enum PcbSubcommand {
         #[arg(
             long,
             value_name = "PATH",
-            conflicts_with = "net",
-            required_unless_present = "net",
-            help = "EasyEDA Pro .eprj3 file or project directory"
+            help = "KiCad project directory, .kicad_pro, .kicad_sch, or exported .net netlist"
         )]
-        eprj: Option<PathBuf>,
-
-        #[arg(
-            long,
-            value_name = "FILE",
-            conflicts_with = "eprj",
-            required_unless_present = "eprj",
-            help = "Protel2 .net netlist file"
-        )]
-        net: Option<PathBuf>,
+        project: PathBuf,
 
         #[arg(short = 'o', long, value_name = "FILE", help = "Write updated profile here instead of overwriting --profile")]
         out: Option<PathBuf>,
@@ -336,28 +342,17 @@ enum PcbSubcommand {
         json: bool,
     },
 
-    #[command(about = "Verify Protel2 .net or .eprj3 netlist matches a .flsboard.json profile")]
+    #[command(about = "Verify a KiCad 10 project, .kicad_sch, or .net netlist matches a .flsboard.json profile")]
     Verify {
         #[arg(long, value_name = "FILE", help = "Board profile (.flsboard.json) to verify against")]
         profile: PathBuf,
 
         #[arg(
             long,
-            value_name = "FILE",
-            conflicts_with = "eprj",
-            required_unless_present = "eprj",
-            help = "Protel2 .net netlist file"
-        )]
-        net: Option<PathBuf>,
-
-        #[arg(
-            long,
             value_name = "PATH",
-            conflicts_with = "net",
-            required_unless_present = "net",
-            help = "EasyEDA Pro .eprj3 file or project directory"
+            help = "KiCad project directory, .kicad_pro, .kicad_sch, or exported .net netlist"
         )]
-        eprj: Option<PathBuf>,
+        project: PathBuf,
 
         #[arg(long, value_name = "PATH", help = "Custom MCU family pack JSON or directory")]
         pack: Option<PathBuf>,
@@ -497,10 +492,14 @@ async fn main() -> anyhow::Result<()> {
         }
 
         Commands::Pcb(pcb_args) => {
-            let easyeda_bin = pcb_args.easyeda_bin.as_deref();
+            let overrides = flowctl::commands::pcb::KiCadRuntimeOverrides {
+                kicad_dir: pcb_args.kicad_dir.as_deref(),
+                kicad_appimage: pcb_args.kicad_appimage.as_deref(),
+                freerouting_bin: pcb_args.freerouting_bin.as_deref(),
+            };
             match pcb_args.command {
                 PcbSubcommand::Doctor { json } => {
-                    flowctl::commands::pcb::run_pcb_doctor(easyeda_bin, json)?;
+                    flowctl::commands::pcb::run_pcb_doctor(overrides, json)?;
                 }
                 PcbSubcommand::Lcsc {
                     query,
@@ -509,7 +508,6 @@ async fn main() -> anyhow::Result<()> {
                     json,
                 } => {
                     flowctl::commands::pcb::run_pcb_lcsc(
-                        easyeda_bin,
                         query.as_deref(),
                         &ids,
                         basic_only,
@@ -527,7 +525,7 @@ async fn main() -> anyhow::Result<()> {
                     json,
                 } => {
                     let gen_args = flowctl::commands::pcb::GenerateArgs {
-                        easyeda_bin,
+                        overrides,
                         profile: profile.as_deref(),
                         bundle: bundle.as_deref(),
                         out_dir: &out,
@@ -549,18 +547,16 @@ async fn main() -> anyhow::Result<()> {
                 }
                 PcbSubcommand::Sync {
                     profile,
-                    eprj,
-                    net,
+                    project,
                     out,
                     pack,
                     starter_dir,
                     json,
                 } => {
                     let sync_args = flowctl::commands::pcb::SyncArgs {
-                        easyeda_bin,
+                        overrides,
                         profile_path: &profile,
-                        eprj_path: eprj.as_deref(),
-                        net_path: net.as_deref(),
+                        project_path: &project,
                         out_path: out.as_deref(),
                         pack_path: pack.as_deref(),
                         starter_dir: starter_dir.as_deref(),
@@ -570,16 +566,14 @@ async fn main() -> anyhow::Result<()> {
                 }
                 PcbSubcommand::Verify {
                     profile,
-                    net,
-                    eprj,
+                    project,
                     pack,
                     json,
                 } => {
                     flowctl::commands::pcb::run_pcb_verify(
-                        easyeda_bin,
+                        overrides,
                         &profile,
-                        net.as_deref(),
-                        eprj.as_deref(),
+                        &project,
                         pack.as_deref(),
                         json,
                     )?;
@@ -699,6 +693,41 @@ mod tests {
     #[test]
     fn cli_parses_all_pcb_subcommands() {
         assert!(Cli::try_parse_from(["flowctl", "pcb", "doctor"]).is_ok());
+        assert!(
+            Cli::try_parse_from([
+                "flowctl",
+                "pcb",
+                "doctor",
+                "--kicad-dir",
+                "/opt/kicad-10",
+                "--freerouting-bin",
+                "/usr/local/bin/freerouting-cli"
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "flowctl",
+                "pcb",
+                "doctor",
+                "--kicad-appimage",
+                "/home/user/bin/kicad.AppImage"
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "flowctl",
+                "pcb",
+                "doctor",
+                "--kicad-dir",
+                "/opt/kicad-10",
+                "--kicad-appimage",
+                "/home/user/bin/kicad.AppImage"
+            ])
+            .is_err(),
+            "--kicad-dir and --kicad-appimage must conflict"
+        );
         assert!(Cli::try_parse_from(["flowctl", "pcb", "lcsc", "ESP32", "--basic-only"]).is_ok());
         assert!(
             Cli::try_parse_from([
@@ -757,7 +786,7 @@ mod tests {
                 "sync",
                 "--profile",
                 "b.json",
-                "--net",
+                "--project",
                 "n.net",
                 "--starter-dir",
                 "./starter"
@@ -769,7 +798,7 @@ mod tests {
                 "flowctl",
                 "pcb",
                 "verify",
-                "--net",
+                "--project",
                 "n.net",
                 "--profile",
                 "b.json"
